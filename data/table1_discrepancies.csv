@@ -1,0 +1,2 @@
+cost,level,paper,reality,diff,cause,note
+30,5,48114,48144,30,b,"Paper Level 5 column sums to 976,309 vs expected 976,339 (column offset -30)."
