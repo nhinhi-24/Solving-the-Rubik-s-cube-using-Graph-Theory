@@ -202,10 +202,24 @@ def test_main_writes_all_outputs(tmp_path):
     write_results(data / "results.csv")
     assert mf.main(["--data", str(data), "--out", str(out)]) == 0
     for name in ("fig_state_counts.pdf", "fig_state_counts.png", "fig_search_growth.pdf",
-                 "fig_search_growth.png", "summary_by_depth.csv", "fits.csv", "numbers.tex"):
+                 "fig_search_growth.png", "summary_by_depth.csv", "fits.csv", "numbers.tex",
+                 "table_search_medians.tex"):
         assert (out / name).stat().st_size > 0, name
     tex = (out / "numbers.tex").read_text()
     assert "\\newcommand{\\GrowthExact}" in tex and "\\BFSReach" in tex
+
+
+def test_medians_table_marks_unsolved_lengths(tmp_path):
+    p = tmp_path / "results.csv"
+    write_results(p, fail_from=5)
+    summary = mf.summarise(mf.read_results(p))
+    out = tmp_path / "table.tex"
+    mf.write_medians_table(out, summary)
+    lines = out.read_text().splitlines()
+    row5 = next(l for l in lines if l.startswith("5 & "))
+    assert row5.split(" & ")[1] == "--"            # BFS failed at length 5
+    assert row5.split(" & ")[2] != "--"            # IDDFS solved it
+    assert lines[1].startswith("\\begin{tabular}") and lines[-1] == "\\end{tabular}"
 
 
 def test_main_without_results_still_draws_state_counts(tmp_path):
