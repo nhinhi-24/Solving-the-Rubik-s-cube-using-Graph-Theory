@@ -1,15 +1,78 @@
-## Solving the Rubik's cube using Graph Theory
+# Solving the Rubik's cube using Graph Theory
+
+Group project, USTH, 17 November – 31 December 2026. We model the cube as a
+Cayley graph with 18 moves, check the claims of Khemani et al. (2019), and
+compare breadth-first search, iterative deepening and bidirectional search.
+Every number in the report is produced by a script in this repository.
 
 ## Setup
-Python 3.10 or newer.
+
+Python 3.10 or newer. The benchmark in `search_benchmarks/` was measured with
+Python 3.11.9 (see `machine_specs.txt`). The full rebuild below was last checked
+with Python 3.13, NumPy 2.5, SciPy 1.18, Matplotlib 3.11 and pytest 9.2.
 
 ```
-pip install pytest numpy scipy matplotlib
-python -m pytest -q        # run the complete test suite
+pip install -r requirements.txt
+python -m pytest -q        # the complete test suite
 python demo.py             # scrambles a cube, prints it, undoes it
 ```
 
+## Rebuild everything with one command
+
+```
+python reproduce.py
+```
+
+This runs the tests, rebuilds every data file in `data/`, checks the published
+benchmark in `search_benchmarks/`, and writes all figures and LaTeX numbers to
+`report/figures/`. It takes about three minutes on the laptop used for the
+report. At the end it asks git whether any rebuilt data file differs from the
+committed one, and fails if so. Every random choice uses seed 2026.
+
+| Step | Script | Writes | Time |
+|---|---|---|---|
+| Tests | `python -m pytest -q` | | about 55 s |
+| E1 positions per depth | `experiments/e1_layer_counts.py` | `data/layer_counts.csv` | about 45 s |
+| E2 the paper's Table 1 | `experiments/e2_table1.py`, `experiments/e2_compare_table1.py` | `data/reality_table1.csv`, `data/table1_comparison.csv`, `data/table1_discrepancies.csv` | about 15 s |
+| E4 cost per position | `experiments/e4_cost_sample.py` | `data/layer_cost_counts.csv`, `data/cost_sample.csv` | about 50 s |
+| E3 benchmark check | `experiments/benchmark_search_algorithms.py --verify`, `experiments/verify_shortest_solutions.py` | nothing, checks only | about 20 s |
+| A1, A2 figures | `analysis/make_figures.py` | `report/figures/` | about 15 s |
+| A3 cost against distance | `analysis/a3_cost_vs_distance.py` | `report/figures/` | about 10 s |
+
+E4 and A3 come from pull request #11 (T15). Until it is merged, `reproduce.py`
+skips those two steps and says so.
+
+The benchmark itself (E3) is not measured again by default. It took about an
+hour on the report's laptop, and its times depend on the machine. To measure
+it again, give a new folder; the figures are then built from the new run:
+
+```
+python reproduce.py --benchmark my_benchmark
+```
+
+Other options: `--skip-tests` leaves out pytest, and `--dry-run` prints the
+steps without running them.
+
+`data/paper_table1.csv` is Table 1 of the paper typed in by hand, and
+`results.csv` in the root folder is the T09 reference run. Neither is rebuilt.
+
+## Repository layout
+
+```
+cube/                cube model: states, the 18 moves, cost, scrambles
+search/              bfs.py, dls.py, iddfs.py, bidirectional.py, backtree.py
+experiments/         E1 to E4 and the benchmark runner (run.py, benchmark_search_algorithms.py)
+analysis/            make_figures.py (A1, A2), a3_cost_vs_distance.py (A3)
+data/                CSV files written by E1, E2 and E4
+search_benchmarks/   the published E3 run with its logs, hashes and machine specs
+tests/               pytest tests, one file per module
+reproduce.py         rebuilds everything (see above)
+demo.py, bfs_demo.py small examples
+report/              figures for the report, written by the scripts (not in git)
+```
+
 ## The cube module (`cube/`)
+
 | Function | What it does |
 |---|---|
 | `SOLVED` / `solved()` | The solved cube (a 54-byte `bytes` object) |
@@ -28,45 +91,34 @@ A state is `bytes`, so it can be put directly into a `set` or used as a `dict` k
 
 Sticker numbering, colours and move directions are explained at the top of `cube/cube.py`.
 
-## Repository plan
+## Experiments one by one
+
+All commands run from the repository root.
+
+### E1: positions per depth (T05)
+
 ```
-cube/          cube model 
-search/        bfs.py, dls.py, iddfs.py, bidirectional.py, pipeline.py, ida_star.py
-pdb/           corner pattern database
-data/          datasetA_states.csv, datasetB_runs.csv
-experiments/   E1–E6 scripts
-analysis/      make_figures.py
-tests/         pytest tests (add a test file for every new module)
-demo/          interactive viewer
+python experiments/e1_layer_counts.py
 ```
 
-## Rules
-- Never change `cube/` without telling the group and re-running all tests.
-- One branch per person; merge by pull request reviewed by another member.
-- `python -m pytest -q` must pass before every merge.
+Breadth-first search from the solved cube to depth 6 with both pruning rules,
+counting the new positions at each depth next to the paper's estimate
+18·15^(d−1). Writes `data/layer_counts.csv` (depth, exact_count, paper_formula).
 
-## M3: bidirectional search
+### E2: the paper's Table 1 (T13)
 
-`search.bidirectional_solve(state, max_depth=10)` uses alternating layers of
-breadth-first search from the scramble and the solved cube. It returns a shortest
-move list (or `None` within the depth limit) and the number of nodes expanded
-across both frontiers.
-
-Run the T16 acceptance check (seed 2026; 10 distinct scrambles at each length
-1–10, with IDDFS comparisons through length 7):
-
-```bash
-python experiments/verify_t16_bidirectional_search.py --workers 4
+```
+python experiments/e2_table1.py
+python experiments/e2_compare_table1.py
 ```
 
-Smoke-test the benchmark integration without replacing `results.csv`:
+The first script rebuilds Table 1 the way the paper builds its back tree:
+15 moves after each move, duplicates allowed, levels 3 to 5. The second compares
+it cell by cell with `data/paper_table1.csv` and writes
+`data/table1_comparison.csv` and `data/table1_discrepancies.csv`. One cell
+differs (level 5, cost 30).
 
-```bash
-python experiments/run.py --algo bidirectional --min-len 1 --max-len 4 \
-  --num-scrambles 2 --seed 2026 --output rubik_m3_smoke.csv
-```
-
-## Comparing BFS, IDDFS and bidirectional search (research question 2)
+### E3: comparing BFS, IDDFS and bidirectional search (T19, research question 2)
 
 From the Git working tree, run the unit tests first. Then run the benchmark with
 one command. A complete run can take over an hour.
@@ -134,7 +186,42 @@ by Python's tracemalloc divided by 1024 (KiB), not total process RAM. For
 head-to-head comparisons use matched, successful inputs only and report
 coverage alongside the measurements.
 
-## Figures and numbers for the report (T21)
+### Bidirectional search acceptance check (T16)
+
+`search.bidirectional_solve(state, max_depth=10)` uses alternating layers of
+breadth-first search from the scramble and the solved cube. It returns a shortest
+move list (or `None` within the depth limit) and the number of nodes expanded
+across both frontiers.
+
+Run the T16 acceptance check (seed 2026; 10 distinct scrambles at each length
+1–10, with IDDFS comparisons through length 7):
+
+```bash
+python experiments/verify_t16_bidirectional_search.py --workers 4
+```
+
+Smoke-test the benchmark integration without replacing `results.csv`:
+
+```bash
+python experiments/run.py --algo bidirectional --min-len 1 --max-len 4 \
+  --num-scrambles 2 --seed 2026 --output rubik_m3_smoke.csv
+```
+
+### E4 and A3: does the paper's cost tell the distance? (T15, research question 3)
+
+```
+python experiments/e4_cost_sample.py --out-dir data --seed 2026
+python analysis/a3_cost_vs_distance.py --out report/figures
+```
+
+E4 finds every position up to depth 6 again, with NumPy, and records its cost.
+It writes the exact cost histogram of each layer to `data/layer_cost_counts.csv`
+and a sample to `data/cost_sample.csv`: all positions of layers 1 and 2 and
+1,000 from each of layers 3 to 6, so 4,261 in total. A3 prints every number of
+the RQ3 section and its appendix, and draws `fig_cost_by_distance.pdf/.png`.
+These two scripts arrive with pull request #11.
+
+### Figures and numbers for the report (T21)
 
 `analysis/make_figures.py` builds the figures and numbers of analyses A1 and A2
 from `data/layer_counts.csv` (T05) and `search_benchmarks/results.csv` (T19).
@@ -154,11 +241,24 @@ It writes to `report/figures/`:
 | `summary_by_depth.csv` | Per algorithm and length: runs, success rate, median time, nodes, memory (KiB), solution length, effective branching factor |
 | `fits.csv` | Each fit: range used, growth per move, R², value at k = 20 |
 | `numbers.tex` | `\newcommand` macros for the report, for example `\GrowthExact`, `\BFSReach`, `\BidirTimeAtTwenty` |
+| `table_search_medians.tex` | Median time (ms) and median nodes expanded per length and solver, for the RQ2 table |
 
 A run counts as solved only if `solved` and `valid` are true and `timed_out` is
 false. The time fit uses lengths 3 and up where every run was solved, because
 at lengths with time-outs the median of the finished runs is too low
-(`--fit-min-k`, `--fit-min-success`). Values at k = 20 are extrapolations far
+(`--fit-min-k`, `--fit-min-success`). IDDFS memory gets no exponential fit,
+since it grows linearly with depth. Values at k = 20 are extrapolations far
 beyond the data and only show the order of magnitude. Memory is the
 `tracemalloc` peak in KiB, not total process RAM. The test data in
 `tests/test_make_figures.py` is synthetic and must not be quoted.
+
+To use the figures in Overleaf, copy `report/figures/` to `figures/` in the
+project and add `\input{figures/numbers.tex}` to the preamble.
+
+## Rules
+
+- Never change `cube/` without telling the group and re-running all tests.
+- One branch per person; merge by pull request reviewed by another member.
+- `python -m pytest -q` must pass before every merge.
+- Use seed 2026 for anything random.
+- No number goes into the report unless a script in this repository produces it.
