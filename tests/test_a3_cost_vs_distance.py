@@ -62,6 +62,12 @@ def test_t_test_equals_pearson_p_on_ranks():
     assert a3.t_test(rho, len(depths))[1] == pytest.approx(stats.pearsonr(rd, rc)[1], rel=1e-9)
 
 
+def test_p_text_prints_small_p_as_below_0_001():
+    assert a3.p_text(0.0) == "p < 0.001 (approximate, t distribution)"
+    assert a3.p_text(0.0004) == "p < 0.001 (approximate, t distribution)"
+    assert a3.p_text(0.0123) == "p = 0.012 (approximate, t distribution)"
+
+
 def test_conditional_shares_sum_to_100_in_every_layer():
     shares = a3.conditional_shares(HIST, [1, 2, 3])
     for d in (1, 2, 3):

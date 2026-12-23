@@ -175,8 +175,16 @@ def print_spearman(label: str, s: dict) -> None:
               f" {r['cross']:15,.0f} {r['squares']:15,.0f}")
     print(f"sums: cross-products {s['cross']:,.0f}, squares (rank of d) {s['squares_d']:,.0f},"
           f" squares (rank of cost) {s['squares_cost']:,.0f}")
-    print(f"rho = {s['rho']:.5f}, t = {t:.2f} on {s['n'] - 2:,} degrees of freedom, p = {p:.1e}"
-          f" ({'p < 0.001' if p < 0.001 else 'p >= 0.001'})")
+    print(f"rho = {s['rho']:.5f}, t = {t:.2f} on {s['n'] - 2:,} degrees of freedom, {p_text(p)}")
+
+
+def p_text(p: float) -> str:
+    """A p-value as the report gives it: "p < 0.001" when it is that small.
+
+    A tiny p underflows to 0.0 in floating point, so its digits mean nothing.
+    """
+    value = "p < 0.001" if p < 0.001 else f"p = {p:.3f}"
+    return f"{value} (approximate, t distribution)"
 
 
 def share_text(share: float) -> str:
@@ -272,12 +280,12 @@ def main(argv: list[str] | None = None) -> None:
     t16, p16 = t_test(s16["rho"], s16["n"])
     t36, p36 = t_test(s36["rho"], s36["n"])
     print("\nTable 6.3")
-    print(f"Spearman rho, d = 1..6 (sample, n = {s16['n']:,}): {s16['rho']:.3f}, p = {p16:.1e}")
-    print(f"Spearman rho, d = 3..6 (sample, n = {s36['n']:,}): {s36['rho']:.3f}, p = {p36:.1e}")
+    print(f"Spearman rho, d = 1..6 (sample, n = {s16['n']:,}): {s16['rho']:.3f}, {p_text(p16)}")
+    print(f"Spearman rho, d = 3..6 (sample, n = {s36['n']:,}): {s36['rho']:.3f}, {p_text(p36)}")
 
     print("\nTable 6.4")
-    print(f"P(guessed d = true d), d = 1..6 (all positions): {g16['accuracy']:.1f}%, chance 16.7%")
-    print(f"P(guessed d = true d), d = 3..6 (all positions): {g36['accuracy']:.1f}%, chance 25.0%")
+    print(f"P(guessed d = true d), d = 1..6 (layers equally likely): {g16['accuracy']:.1f}%, chance 16.7%")
+    print(f"P(guessed d = true d), d = 3..6 (layers equally likely): {g36['accuracy']:.1f}%, chance 25.0%")
 
     save_figure(table, args.out)
 
